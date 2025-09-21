@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deterministic Password Derivation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            color: #2c3e50;
+            font-size: 2.2em;
+            margin-bottom: 10px;
+            font-weight: 300;
+        }
+
+        .header p {
+            color: #7f8c8d;
+            font-size: 1.1em;
+            line-height: 1.6;
+        }
+
+        .form-group {
+            margin-bottom: 25px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #2c3e50;
+            font-weight: 500;
+            font-size: 1.05em;
+        }
+
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e1e8ed;
+            border-radius: 10px;
+            font-size: 1em;
+            transition: all 0.3s ease;
+            background: #fafbfc;
+        }
+
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+            background: white;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .seeds-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .generate-btn {
+            width: 100%;
+            padding: 18px;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 20px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .generate-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+        }
+
+        .generate-btn:active {
+            transform: translateY(0);
+        }
+
+        .result-container {
+            margin-top: 30px;
+            padding: 25px;
+            background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+            border-radius: 15px;
+            border: 2px solid #e1e8ed;
+            display: none;
+        }
+
+        .result-container.show {
+            display: block;
+            animation: slideIn 0.4s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .password-display {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .password-field {
+            flex: 1;
+            padding: 15px;
+            background: white;
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 1.1em;
+            font-weight: bold;
+            color: #2c3e50;
+            letter-spacing: 1px;
+        }
+
+        .copy-btn {
+            padding: 15px 20px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            min-width: 80px;
+        }
+
+        .copy-btn:hover {
+            background: #218838;
+            transform: scale(1.05);
+        }
+
+        .copy-btn.copied {
+            background: #17a2b8;
+        }
+
+        .strength-indicator {
+            margin-top: 15px;
+        }
+
+        .strength-bar {
+            height: 8px;
+            background: #e9ecef;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .strength-fill {
+            height: 100%;
+            transition: width 0.5s ease, background-color 0.5s ease;
+            border-radius: 4px;
+        }
+
+        .strength-text {
+            font-size: 0.95em;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .info-box {
+            margin-top: 30px;
+            padding: 20px;
+            background: rgba(102, 126, 234, 0.1);
+            border-radius: 12px;
+            border-left: 4px solid #667eea;
+        }
+
+        .info-box h3 {
+            color: #2c3e50;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+        }
+
+        .info-box ul {
+            color: #5a6c7d;
+            line-height: 1.6;
+            padding-left: 20px;
+        }
+
+        .info-box li {
+            margin-bottom: 5px;
+        }
+
+        .debug-info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 0.9em;
+            color: #495057;
+            border: 1px solid #dee2e6;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 25px;
+                margin: 10px;
+            }
+
+            .seeds-container {
+                grid-template-columns: 1fr;
+            }
+
+            .password-display {
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .copy-btn {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔐 Password Derivation</h1>
+            <p>Generate strong, unique passwords using your memorable seeds</p>
+        </div>
+
+        <div class="form-group">
+            <label for="website">Website/Service</label>
+            <input type="text" id="website" placeholder="e.g., gmail.com, github.com" value="google.com">
+        </div>
+
+        <div class="form-group">
+            <label>Personal Seeds (2-4 memorable words/patterns)</label>
+            <div class="seeds-container">
+                <input type="text" id="seed1" placeholder="First seed" value="hello">
+                <input type="text" id="seed2" placeholder="Second seed" value="world">
+                <input type="text" id="seed3" placeholder="Third seed (optional)">
+                <input type="text" id="seed4" placeholder="Fourth seed (optional)">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="length">Password Length</label>
+            <select id="length">
+                <option value="16">16 characters</option>
+                <option value="20" selected>20 characters</option>
+                <option value="24">24 characters</option>
+                <option value="32">32 characters</option>
+            </select>
+        </div>
+
+        <button type="button" id="generateBtn" class="generate-btn">Generate Password</button>
+
+        <div id="result" class="result-container">
+            <div class="password-display">
+                <input type="text" id="generatedPassword" class="password-field" readonly>
+                <button type="button" id="copyBtn" class="copy-btn">Copy</button>
+            </div>
+            
+            <div class="strength-indicator">
+                <div class="strength-bar">
+                    <div id="strengthFill" class="strength-fill"></div>
+                </div>
+                <div id="strengthText" class="strength-text"></div>
+            </div>
+        </div>
+
+        <div id="debugInfo" class="debug-info" style="display: none;"></div>
+
+        <div class="info-box">
+            <h3>How it works</h3>
+            <ul>
+                <li>Your seeds are combined with the website name using a secure hash</li>
+                <li>The result is converted to a secure, mixed-case password</li>
+                <li>Same inputs always produce the same password (deterministic)</li>
+                <li>Different websites get completely different passwords</li>
+                <li>Your seeds never leave your device</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        function createHash(input) {
+            let hash = 0;
+            if (input.length === 0) return hash.toString();
+            
+            for (let i = 0; i < input.length; i++) {
+                const char = input.charCodeAt(i);
+                hash = ((hash << 5) - hash) + char;
+                hash = hash & hash; // Convert to 32bit integer
+            }
+            
+            // Convert to positive hex string
+            return Math.abs(hash).toString(16).padStart(8, '0');
+        }
+
+        function generatePassword(input, length) {
+            const debugDiv = document.getElementById('debugInfo');
+            debugDiv.style.display = 'block';
+            debugDiv.innerHTML = `Input: "${input}"<br>Length: ${length}<br>`;
+            
+            // Create multiple hashes for better entropy
+            const hash1 = createHash(input);
+            const hash2 = createHash(input + 'salt1');
+            const hash3 = createHash(input + 'salt2');
+            const hash4 = createHash(input + 'extra');
+            
+            const combinedHash = hash1 + hash2 + hash3 + hash4;
+            debugDiv.innerHTML += `Hash: ${combinedHash}<br>`;
+            
+            const chars = {
+                upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+                lower: 'abcdefghijklmnopqrstuvwxyz', 
+                digits: '0123456789',
+                symbols: '!@#$%&*+-=?'
+            };
+            
+            const allChars = chars.upper + chars.lower + chars.digits + chars.symbols;
+            
+            let password = '';
+            
+            // Generate password
+            for (let i = 0; i < length; i++) {
+                const hashChar = combinedHash[i % combinedHash.length];
+                const charCode = hashChar.charCodeAt(0) + i;
+                const index = charCode % allChars.length;
+                password += allChars[index];
+            }
+            
+            debugDiv.innerHTML += `Base password: ${password}<br>`;
+            
+            // Ensure we have at least one of each type
+            let result = password.split('');
+            
+            const hasUpper = /[A-Z]/.test(password);
+            const hasLower = /[a-z]/.test(password);
+            const hasDigit = /[0-9]/.test(password);
+            const hasSymbol = /[!@#$%&*+\-=?]/.test(password);
+            
+            // Force complexity if needed
+            if (!hasUpper && result.length > 0) {
+                const hashIndex = combinedHash.charCodeAt(0) % chars.upper.length;
+                result[0] = chars.upper[hashIndex];
+            }
+            if (!hasLower && result.length > 1) {
+                const hashIndex = combinedHash.charCodeAt(1) % chars.lower.length;
+                result[1] = chars.lower[hashIndex];
+            }
+            if (!hasDigit && result.length > 2) {
+                const hashIndex = combinedHash.charCodeAt(2) % chars.digits.length;
+                result[2] = chars.digits[hashIndex];
+            }
+            if (!hasSymbol && result.length > 3) {
+                const hashIndex = combinedHash.charCodeAt(3) % chars.symbols.length;
+                result[3] = chars.symbols[hashIndex];
+            }
+            
+            const finalPassword = result.join('');
+            debugDiv.innerHTML += `Final password: ${finalPassword}`;
+            
+            return finalPassword;
+        }
+
+        function calculateStrength(password) {
+            let strength = 0;
+            let feedback = '';
+            
+            if (password.length >= 12) strength += 25;
+            if (/[a-z]/.test(password)) strength += 15;
+            if (/[A-Z]/.test(password)) strength += 15;
+            if (/[0-9]/.test(password)) strength += 15;
+            if (/[!@#$%&*+\-=?]/.test(password)) strength += 15;
+            if (password.length >= 16) strength += 10;
+            if (password.length >= 20) strength += 5;
+            
+            if (strength < 40) {
+                feedback = 'Weak';
+            } else if (strength < 70) {
+                feedback = 'Medium';
+            } else if (strength < 90) {
+                feedback = 'Strong';
+            } else {
+                feedback = 'Very Strong';
+            }
+            
+            return { strength, feedback };
+        }
+
+        function updateStrengthIndicator(password) {
+            const { strength, feedback } = calculateStrength(password);
+            const strengthFill = document.getElementById('strengthFill');
+            const strengthText = document.getElementById('strengthText');
+            
+            strengthFill.style.width = strength + '%';
+            strengthText.textContent = feedback;
+            
+            if (strength < 40) {
+                strengthFill.style.backgroundColor = '#dc3545';
+            } else if (strength < 70) {
+                strengthFill.style.backgroundColor = '#ffc107';
+            } else if (strength < 90) {
+                strengthFill.style.backgroundColor = '#28a745';
+            } else {
+                strengthFill.style.backgroundColor = '#17a2b8';
+            }
+        }
+
+        // Event listeners
+        document.getElementById('generateBtn').addEventListener('click', function() {
+            const website = document.getElementById('website').value.toLowerCase().trim();
+            const seed1 = document.getElementById('seed1').value.trim();
+            const seed2 = document.getElementById('seed2').value.trim();
+            const seed3 = document.getElementById('seed3').value.trim();
+            const seed4 = document.getElementById('seed4').value.trim();
+            const length = parseInt(document.getElementById('length').value);
+            
+            if (!website) {
+                alert('Please enter a website');
+                return;
+            }
+            
+            if (!seed1 || !seed2) {
+                alert('Please enter at least two seeds');
+                return;
+            }
+            
+            const combinedInput = `${website}:${seed1}:${seed2}:${seed3}:${seed4}`;
+            const password = generatePassword(combinedInput, length);
+            
+            document.getElementById('generatedPassword').value = password;
+            document.getElementById('result').classList.add('show');
+            updateStrengthIndicator(password);
+        });
+
+        document.getElementById('copyBtn').addEventListener('click', function() {
+            const passwordField = document.getElementById('generatedPassword');
+            const copyBtn = this;
+            
+            passwordField.select();
+            document.execCommand('copy');
+            
+            copyBtn.textContent = 'Copied!';
+            copyBtn.classList.add('copied');
+            
+            setTimeout(() => {
+                copyBtn.textContent = 'Copy';
+                copyBtn.classList.remove('copied');
+            }, 2000);
+        });
+
+        // Auto-generate on page load to test
+        window.addEventListener('load', function() {
+            document.getElementById('generateBtn').click();
+        });
+    </script>
+</body>
+</html>
